@@ -1,10 +1,8 @@
 # Exam presentation TMR05
 
-Øyvind Fure, case B = 6 m, ω̂ = 1.0, heave. Open `index.html` in a browser (keep the `figures` folder next to it).
+Oral exam 9 to 10 December 2026. Case: heaving box, B = 6 m, a/B = 0.0125 to 0.075, WAMIT against OpenFOAM.
 
-- `index.html` and `style.css`: the presentation
-- `figures/`: figures from the group report (Øyvind's chapters)
-- `manus.md`: script with timing and possible questions
-- `slides.pdf`: image copy of the slides, as a backup if the browser fails
+- `Presentation/`: the slides (`index.html`, open in a browser). Script and Q&A in `manus.md`. Image backup in `slides.pdf`.
+- `Animations used in the presentation/`: the animations, with an overview page in `index.html`. Animation 1 is the background on slide 1.
 
-Keys: arrows or space to move, 1 to 4 on slide 6, T for dark or light, S for timer, F for full screen.
+`Presentation/box-bg.js` and `Animations used in the presentation/box-bg.js` are the same file. Change both when editing.

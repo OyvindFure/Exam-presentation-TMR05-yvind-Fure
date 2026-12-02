@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="nn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animasjonar til eksamenspresentasjonen</title>
+<style>
+:root{--bg:#0d1318;--card:#16202a;--fg:#eef3f6;--muted:#a3b4bf;--line:#2b3a46;--accent:#6cbad3;--of:#f08a3c}
+html.light{--bg:#f6f8fa;--card:#fff;--fg:#14202a;--muted:#4a5b68;--line:#c9d3db;--accent:#14708f;--of:#c4651a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;padding:32px clamp(18px,6vw,90px) 60px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+h1{font-size:clamp(26px,3.4vw,42px);margin:0 0 6px}
+.crumb{color:var(--muted);font-family:ui-monospace,monospace;font-size:14px;margin-bottom:22px}
+.crumb b{color:var(--accent);font-weight:600}
+button,a.btn{font:inherit;font-size:14px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:9px;padding:7px 13px;cursor:pointer;text-decoration:none;display:inline-block}
+button:hover,a.btn:hover{border-color:var(--accent)}
+a.btn.main{background:var(--accent);color:#0d1318;border-color:var(--accent);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:22px;margin-top:8px}
+.folder{position:relative;margin-top:14px}
+.tab{position:absolute;top:-14px;left:18px;height:15px;width:110px;background:var(--card);border:1px solid var(--line);border-bottom:none;border-radius:9px 9px 0 0}
+.box{background:var(--card);border:1px solid var(--line);border-radius:0 14px 14px 14px;overflow:hidden;display:flex;flex-direction:column;height:100%}
+.pv{position:relative;height:190px;border-bottom:1px solid var(--line);background:var(--bg)}
+.pv iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
+.body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px;flex:1}
+.num{color:var(--accent);font-family:ui-monospace,monospace;font-size:13px}
+h2{font-size:19px;margin:0}
+p{margin:0;color:var(--muted);font-size:14px;line-height:1.45}
+.meta{font-size:13px;color:var(--muted)} .meta b{color:var(--fg);font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:6px}
+.ghost .box{border-style:dashed;background:transparent;justify-content:center;align-items:center;min-height:330px;color:var(--muted);font-size:15px;text-align:center;padding:20px}
+.ghost .tab{background:transparent;border-style:dashed}
+</style></head><body>
+<div class="top"><div><h1>Animasjonar til eksamenspresentasjonen</h1>
+<div class="crumb">TMR_05 / Exam / <b>Animations used in the presentation</b></div></div>
+<button id="th">Lys / mørk</button></div>
+<div class="grid">
+  <div class="folder"><div class="tab"></div><div class="box">
+    <div class="pv"><iframe src="box-background.html" title="Førehandsvising" loading="lazy"></iframe></div>
+    <div class="body">
+      <span class="num">Animasjon 1</span>
+      <h2>Bakgrunn start-lysbilde</h2>
+      <p>Boks som heiver i vatn. Venstre halvdel er WAMIT (lineært, førsteordens), høgre halvdel er OpenFOAM (høgare toppar, dempa bølgjer, virvlar). Overdrive med vilje.</p>
+      <div class="meta"><b>Brukt i:</b> lysbilde 1 &nbsp;·&nbsp; <b>Filer:</b> box-bg.js, box-background.html</div>
+      <div class="row"><a class="btn main" href="box-background.html">Opne bakgrunnen</a><a class="btn" href="box-oscillation.html">Interaktiv versjon</a></div>
+    </div></div></div>
+  <div class="folder ghost"><div class="tab"></div><div class="box">Animasjon 2<br>(ledig plass, neste animasjon kjem her)</div></div>
+</div>
+<script>
+var h=document.documentElement,b=document.getElementById('th');
+b.onclick=function(){h.classList.toggle('light');try{localStorage.setItem('animTheme',h.classList.contains('light')?'l':'d')}catch(e){}};
+try{if(localStorage.getItem('animTheme')==='l')h.classList.add('light')}catch(e){}
+</script></body></html>

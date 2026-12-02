@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oscillating box: WAMIT against OpenFOAM</title>
+<style>
+  :root { --bg:#0d1318; --card:#16202a; --fg:#eef3f6; --muted:#a3b4bf; --line:#2b3a46; --wamit:#6cbad3; --of:#f08a3c; }
+  html.light { --bg:#f6f8fa; --card:#ffffff; --fg:#14202a; --muted:#4a5b68; --line:#c9d3db; --wamit:#14708f; --of:#c4651a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  #wrap { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  #stage { position: relative; flex: 1 1 auto; min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .tag { position: absolute; top: 14px; max-width: 40%; background: color-mix(in srgb, var(--card) 88%, transparent); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
+  .tag h2 { margin: 0 0 4px; font-size: clamp(17px, 1.9vw, 26px); }
+  .tag p { margin: 0; font-size: clamp(13px, 1.25vw, 17px); color: var(--muted); line-height: 1.4; }
+  #tl { left: 16px; border-left: 4px solid var(--wamit); } #tl h2 { color: var(--wamit); }
+  #tr { right: 16px; border-left: 4px solid var(--of); } #tr h2 { color: var(--of); }
+  #note { position: absolute; left: 50%; transform: translateX(-50%); bottom: 8px; font-size: 12px; color: var(--muted); text-align: center; max-width: 80%; }
+  #panel { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 10px 16px 6px; }
+  .m { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+  .m .t { font-size: 13px; color: var(--muted); }
+  .m .v { display: flex; justify-content: space-between; gap: 10px; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: clamp(15px, 1.6vw, 22px); margin-top: 2px; }
+  .m .v .w { color: var(--wamit); } .m .v .o { color: var(--of); }
+  .m .d { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  #ctl { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 4px 16px 12px; font-size: 14px; color: var(--muted); }
+  button { font: inherit; font-size: 14px; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 6px 12px; cursor: pointer; }
+  button[aria-pressed="true"] { background: var(--wamit); color: #0d1318; border-color: var(--wamit); font-weight: 600; }
+  button:hover { border-color: var(--wamit); }
+  .grp { display: inline-flex; gap: 6px; align-items: center; }
+  input[type=range] { width: 120px; accent-color: var(--wamit); }
+  .lbl b { color: var(--fg); font-family: ui-monospace, monospace; }
+  body.bg #panel, body.bg #ctl, body.bg #note { display: none; }
+  body.bg .tag p { display: none; }
+  @media (max-width: 900px) { #panel { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tag { max-width: 46%; } }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="tag" id="tl"><h2>WAMIT</h2><p>First order only. Linear and inviscid. Symmetric crests and troughs, the same height far away, no vortices.</p></div>
+    <div class="tag" id="tr"><h2>OpenFOAM</h2><p>Higher order effects and viscosity. Higher crests, shallower troughs, waves that die out, a shifted phase, vortices at the corner.</p></div>
+    <div id="note">Not to scale vertically: the motion and the waves are enlarged, and the second order part more so. The sliders below set the enlargement.</div>
+  </div>
+  <div id="panel">
+    <div class="m"><div class="t">Added mass a<sub>33</sub><sup>*</sup></div><div class="v"><span class="w" id="m1w"></span><span class="o" id="m1o"></span></div><div class="d" id="m1d"></div></div>
+    <div class="m"><div class="t">Damping b<sub>33</sub><sup>*</sup></div><div class="v"><span class="w" id="m2w"></span><span class="o" id="m2o"></span></div><div class="d" id="m2d"></div></div>
+    <div class="m"><div class="t">Wave near the box, &zeta;<sub>a</sub>/a</div><div class="v"><span class="w" id="m3w"></span><span class="o" id="m3o"></span></div><div class="d" id="m3d"></div></div>
+    <div class="m"><div class="t">Phase lag, OpenFOAM minus WAMIT</div><div class="v"><span class="w">0&deg;</span><span class="o" id="m4o"></span></div><div class="d">average over the four probes</div></div>
+  </div>
+  <div id="ctl">
+    <span class="grp" id="amp"><span>Amplitude a/B</span>
+      <button data-i="0" aria-pressed="false">0.0125</button><button data-i="1" aria-pressed="false">0.025</button><button data-i="2" aria-pressed="false">0.05</button><button data-i="3" aria-pressed="true">0.075</button></span>
+    <span class="grp"><button id="bOver" aria-pressed="false">Overlay</button><button id="bRestart">Restart</button><button id="bPause" aria-pressed="false">Pause</button></span>
+    <span class="grp lbl">Speed <input id="sp" type="range" min="0.1" max="2" step="0.05" value="0.5"> <b id="spv">0.5x</b></span>
+    <span class="grp lbl">Vertical scale <input id="vs" type="range" min="1" max="15" step="0.5" value="5"> <b id="vsv">5x</b></span>
+    <span class="grp lbl">Second order enlargement <input id="ex" type="range" min="1" max="20" step="1" value="4"> <b id="exv">4x</b></span>
+    <span class="grp lbl" style="opacity:.8">Keys: 1 to 4, O, R, space, T</span>
+  </div>
+</div>
+<script>
+(function () {
+  var qs = location.search;
+  if (/[?&]bg=1/.test(qs)) document.body.classList.add('bg');
+  if (/[?&]theme=light/.test(qs)) document.documentElement.classList.add('light');
+
+  /* case from the report: B = 6 m, omega-hat = 1.0, heave, B/D = 4, H/B = 1 */
+  var B = 6, D = 1.5, Hb = 6, lam = 18.8, T = 3.47;
+  var w = 2 * Math.PI / T, k = 2 * Math.PI / lam, cp = lam / T, cg = cp / 2;
+  /* data from the report (main study, Table 49, phase Table 50) */
+  var AB = [0.0125, 0.025, 0.05, 0.075];
+  var A33W = 1.474, B33W = 0.555, A33O = [1.576, 1.596, 1.668, 1.759], B33O = [0.667, 0.713, 0.816, 0.886];
+  var ZW = 0.78;                          /* WAMIT zeta_a/a, mean of the probes, no trend with distance */
+  var Z1 = [0.742, 0.742, 0.723, 0.688];  /* OpenFOAM zeta_a/a at 9 m from the centre line */
+  var Z2 = [0.585, 0.585, 0.577, 0.557];  /* at 40.6 m (the smallest case is taken from a/B = 0.025) */
+  var ZNEAR = [0.742, 0.742, 0.723, 0.688], ZWNEAR = 0.812;
+  var DPH = [-2.5, -5.3, -10.5, -16.4];   /* degrees, mean over the probes */
+  var DELTA = 0.6;
+
+  var st = { amp: 3, over: false, paused: false, speed: 0.5, V: 5, E: 4, t: 0, vort: [], lastHalf: null };
+  var cv = document.getElementById('cv'), c = cv.getContext('2d');
+  var W, H, dpr, s, cx, wy, Xh = 28;
+
+  function css(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+  function resize() {
+    dpr = window.devicePixelRatio || 1; var r = cv.getBoundingClientRect();
+    W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    s = W / (2 * Xh); cx = W / 2; wy = H * 0.46;
+  }
+  window.addEventListener('resize', resize);
+
+  function smooth(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
+  function amA() { return AB[st.amp] * B; }               /* motion amplitude in m */
+  function Ldecay() { return (40.6 - 9) / Math.log(Z1[st.amp] / Z2[st.amp]); }
+  function env(d) { return smooth((cg * st.t - Math.max(d, 0)) / (0.6 * lam)); }
+  function ramp() { var r = Math.min(1, st.t / (3 * T)); return 0.5 * (1 - Math.cos(Math.PI * r)); }
+
+  /* surface elevation in m. kind 'W' is linear, 'O' is OpenFOAM with decay, phase shift and second order */
+  function eta(kind, d, t) {
+    var dd = Math.max(d, 0), a = amA(), e = env(dd), th, A;
+    if (kind === 'W') {
+      A = a * ZW; th = w * t - k * dd + DELTA;
+      return e * A * Math.cos(th);
+    }
+    A = a * Z1[st.amp] * Math.exp(-(dd - 6) / Ldecay());
+    th = w * t - k * dd + DELTA - DPH[st.amp] * Math.PI / 180;
+    return e * (A * Math.cos(th) + st.E * 0.5 * A * A * k * Math.cos(2 * th));
+  }
+  function ampEnv(kind, d) {
+    var a = amA(), dd = Math.max(d, 0);
+    return kind === 'W' ? a * ZW : a * Z1[st.amp] * Math.exp(-(dd - 6) / Ldecay());
+  }
+  function Y(m) { return wy - m * s * st.V; }
+
+  function surfaceKind(px) { return st.over ? null : (px < cx ? 'W' : 'O'); }
+
+  function drawWater() {
+    var wam = css('--wamit'), of = css('--of'), x, xm, d, kind;
+    var g = c.createLinearGradient(0, wy - 40, 0, H);
+    g.addColorStop(0, 'rgba(44,130,180,0.85)'); g.addColorStop(1, 'rgba(14,44,70,0.95)');
+    c.beginPath(); c.moveTo(0, H);
+    for (x = 0; x <= W + 1; x += 2) {
+      xm = (x - cx) / s; d = Math.abs(xm) - B / 2; kind = st.over ? 'O' : (xm < 0 ? 'W' : 'O');
+      c.lineTo(x, Y(eta(kind, d, st.t)));
+    }
+    c.lineTo(W, H); c.closePath(); c.fillStyle = g; c.fill();
+    /* coloured surface lines */
+    function line(from, to, kindFn, col, dash, lw) {
+      c.beginPath(); var first = true;
+      for (x = from; x <= to; x += 2) { xm = (x - cx) / s; d = Math.abs(xm) - B / 2; var yv = Y(eta(kindFn(xm), d, st.t)); if (first) { c.moveTo(x, yv); first = false; } else c.lineTo(x, yv); }
+      c.setLineDash(dash || []); c.strokeStyle = col; c.lineWidth = lw; c.lineJoin = 'round'; c.stroke(); c.setLineDash([]);
+    }
+    if (st.over) {
+      line(0, W, function () { return 'W'; }, wam, [7, 5], 3);
+      line(0, W, function () { return 'O'; }, of, null, 3.2);
+    } else {
+      line(0, cx, function () { return 'W'; }, wam, null, 3.2);
+      line(cx, W, function () { return 'O'; }, of, null, 3.2);
+    }
+    /* still water level */
+    c.beginPath(); c.moveTo(0, wy); c.lineTo(W, wy); c.setLineDash([2, 6]); c.strokeStyle = 'rgba(200,215,225,0.35)'; c.lineWidth = 1; c.stroke(); c.setLineDash([]);
+    /* wave envelopes */
+    c.setLineDash([4, 5]); c.lineWidth = 1.2;
+    [[-1, 'W', wam], [1, 'O', of]].forEach(function (q) {
+      [1, -1].forEach(function (sg) {
+        c.beginPath(); var first = true;
+        for (x = (q[0] < 0 ? 0 : cx + s * B / 2); x <= (q[0] < 0 ? cx - s * B / 2 : W); x += 6) {
+          xm = (x - cx) / s; d = Math.abs(xm) - B / 2;
+          var e = env(d) * ampEnv(q[1], d) * sg, yv = Y(e);
+          if (first) { c.moveTo(x, yv); first = false; } else c.lineTo(x, yv);
+        }
+        c.strokeStyle = q[2]; c.globalAlpha = 0.55; c.stroke(); c.globalAlpha = 1;
+      });
+    });
+    c.setLineDash([]);
+  }
+
+  function drawTracers() {
+    var i, j, side, n = 11, depths = [-0.9, -2.6, -4.6];
+    [['W', -1], ['O', 1]].forEach(function (q) {
+      for (j = 0; j < depths.length; j++) for (i = 0; i < n; i++) {
+        var d0 = 1.5 + i * (Xh - B / 2 - 2) / (n - 1) + (j % 2) * 1.2, e = env(d0), a = amA();
+        var A = q[0] === 'W' ? a * ZW : a * Z1[st.amp] * Math.exp(-(d0 - 6) / Ldecay());
+        var th = w * st.t - k * d0 + DELTA - (q[0] === 'O' ? DPH[st.amp] * Math.PI / 180 : 0), f = A * Math.exp(k * depths[j]) * e;
+        var xm = q[1] * (B / 2 + d0) + q[1] * f * Math.sin(th) * st.V * 0.8 * (-1) * (-1);
+        var zm = depths[j] + f * Math.cos(th);
+        var px = cx + xm * s, py = Y(0) + (zm - 0) * s - (f * Math.cos(th)) * s * (st.V - 1) * 1 + 0;
+        var rr = 2.4;
+        if (st.over && q[0] === 'W') continue;
+        c.beginPath(); c.arc(px, py, rr, 0, 6.3); c.fillStyle = q[0] === 'W' ? 'rgba(108,186,211,0.75)' : 'rgba(240,138,60,0.8)'; c.fill();
+      }
+    });
+  }
+
+  function spawnVortex(sign) {
+    var a = amA();
+    st.vort.push({ age: 0, sign: sign, x: B / 2, z: -D, R: 8 + 260 * (a / B) });
+  }
+  function stepVortices(dt) {
+    var half = Math.floor((w * st.t - Math.PI / 2) / Math.PI);
+    if (st.lastHalf === null) st.lastHalf = half;
+    if (half !== st.lastHalf && ramp() > 0.25) { spawnVortex((half % 2 === 0) ? 1 : -1); }
+    st.lastHalf = half;
+    st.vort.forEach(function (v) { v.age += dt; v.x += 0.6 * dt; v.z -= 0.35 * dt; });
+    st.vort = st.vort.filter(function (v) { return v.age < 1.4 * T; });
+  }
+  function drawVortices() {
+    var of = css('--of');
+    st.vort.forEach(function (v) {
+      var life = v.age / (1.4 * T), al = Math.sin(Math.PI * Math.min(1, life * 1.1)) * 0.95, r = v.R * (0.4 + 0.9 * life);
+      var heave = amA() * Math.cos(w * (st.t - v.age)) * ramp();
+      var px = cx + v.x * s, py = Y(heave) + (-v.z) * s * 1 - 0;
+      c.save(); c.translate(px, py); c.rotate(v.sign * (v.age * 3.2)); c.beginPath();
+      for (var q = 0; q <= 60; q++) { var th = q / 60 * 3.2 * Math.PI, rr = r * (q / 60); c.lineTo(rr * Math.cos(th), rr * Math.sin(th)); }
+      c.strokeStyle = of; c.globalAlpha = al; c.lineWidth = 2.2; c.stroke(); c.restore(); c.globalAlpha = 1;
+    });
+  }
+
+  function drawBox() {
+    var heave = amA() * Math.cos(w * st.t) * ramp(), by = Y(heave), bw = B * s, bd = D * s, bh = Hb * s;
+    var left = cx - bw / 2, top = by + bd - bh, wam = css('--wamit'), of = css('--of');
+    /* body, two halves */
+    c.fillStyle = 'rgba(108,186,211,0.28)'; c.fillRect(left, top, bw / 2, bh);
+    c.fillStyle = 'rgba(240,138,60,0.28)'; c.fillRect(cx, top, bw / 2, bh);
+    c.lineWidth = 3; c.strokeStyle = wam; c.beginPath(); c.moveTo(cx, top); c.lineTo(left, top); c.lineTo(left, top + bh); c.lineTo(cx, top + bh); c.stroke();
+    c.strokeStyle = of; c.beginPath(); c.moveTo(cx, top); c.lineTo(left + bw, top); c.lineTo(left + bw, top + bh); c.lineTo(cx, top + bh); c.stroke();
+    c.setLineDash([5, 4]); c.strokeStyle = 'rgba(230,240,245,0.7)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(cx, top - 14); c.lineTo(cx, top + bh + 6); c.stroke(); c.setLineDash([]);
+    /* water seen through the submerged part */
+    var yl = Y(eta('W', 0, st.t)), yr = Y(eta('O', 0, st.t));
+    c.fillStyle = 'rgba(30,110,160,0.42)'; c.fillRect(left, yl, bw / 2, top + bh - yl); c.fillRect(cx, yr, bw / 2, top + bh - yr);
+    /* labels in the box */
+    c.fillStyle = css('--fg'); c.font = '600 ' + Math.max(12, Math.min(20, bw / 9)) + 'px system-ui, sans-serif'; c.textAlign = 'center';
+    c.fillText('1st order', left + bw / 4, top + bh * 0.32); c.fillText('+ higher', left + 3 * bw / 4, top + bh * 0.32);
+    c.fillText('inviscid', left + bw / 4, top + bh * 0.32 + 22); c.fillText('+ viscous', left + 3 * bw / 4, top + bh * 0.32 + 22);
+  }
+
+  function drawScale() {
+    var m = [10, 20, 30].filter(function (v) { return v < Xh; }), x;
+    c.font = '12px system-ui, sans-serif'; c.fillStyle = css('--muted'); c.textAlign = 'center';
+    c.fillStyle = css('--muted');
+    [-1, 1].forEach(function (sg) {
+      [0, 1, 2].forEach(function (q) {
+        var dm = B / 2 + q * lam, px = cx + sg * dm * s; if (Math.abs(dm) > Xh) return;
+        c.beginPath(); c.moveTo(px, H - 26); c.lineTo(px, H - 18); c.strokeStyle = css('--muted'); c.lineWidth = 1; c.stroke();
+        c.fillText(q === 0 ? '' : q + 'λ', px, H - 6);
+      });
+    });
+  }
+
+  function readout() {
+    var i = st.amp, f = function (v, d) { return v.toFixed(d); }, pc = function (a, b) { return (a / b - 1) * 100; };
+    document.getElementById('m1w').textContent = f(A33W, 3); document.getElementById('m1o').textContent = f(A33O[i], 3);
+    document.getElementById('m1d').textContent = '+' + f(pc(A33O[i], A33W), 0) + ' % over WAMIT';
+    document.getElementById('m2w').textContent = f(B33W, 3); document.getElementById('m2o').textContent = f(B33O[i], 3);
+    document.getElementById('m2d').textContent = '+' + f(pc(B33O[i], B33W), 0) + ' % over WAMIT';
+    document.getElementById('m3w').textContent = f(ZWNEAR, 2); document.getElementById('m3o').textContent = f(ZNEAR[i], 2);
+    document.getElementById('m3d').textContent = f((ZNEAR[i] / ZWNEAR - 1) * 100, 0) + ' % against WAMIT, at 9 m';
+    document.getElementById('m4o').textContent = f(DPH[i], 0) + '°';
+  }
+
+  var last = null;
+  function frame(ts) {
+    if (last === null) last = ts; var dt = Math.min(0.05, (ts - last) / 1000) * st.speed; last = ts;
+    if (!st.paused) { st.t += dt; stepVortices(dt); }
+    c.clearRect(0, 0, W, H);
+    drawWater(); drawTracers(); drawBox(); drawVortices(); drawScale();
+    requestAnimationFrame(frame);
+  }
+
+  /* controls */
+  var ampBtns = [].slice.call(document.querySelectorAll('#amp button'));
+  function setAmp(i) { st.amp = i; ampBtns.forEach(function (b, k) { b.setAttribute('aria-pressed', k === i ? 'true' : 'false'); }); st.vort = []; readout(); }
+  ampBtns.forEach(function (b) { b.onclick = function () { setAmp(+b.getAttribute('data-i')); b.blur(); }; });
+  function restart() { st.t = 0; st.vort = []; st.lastHalf = null; }
+  function setOver(v) { st.over = v; var b = document.getElementById('bOver'); b.setAttribute('aria-pressed', v ? 'true' : 'false'); }
+  function setPause(v) { st.paused = v; document.getElementById('bPause').setAttribute('aria-pressed', v ? 'true' : 'false'); document.getElementById('bPause').textContent = v ? 'Play' : 'Pause'; }
+  document.getElementById('bOver').onclick = function () { setOver(!st.over); this.blur(); };
+  document.getElementById('bRestart').onclick = function () { restart(); this.blur(); };
+  document.getElementById('bPause').onclick = function () { setPause(!st.paused); this.blur(); };
+  function bind(id, vid, key, fmt) { var el = document.getElementById(id); el.oninput = function () { st[key] = +el.value; document.getElementById(vid).textContent = fmt(+el.value); }; }
+  bind('sp', 'spv', 'speed', function (v) { return v + 'x'; }); bind('vs', 'vsv', 'V', function (v) { return v + 'x'; }); bind('ex', 'exv', 'E', function (v) { return v + 'x'; });
+  document.addEventListener('keydown', function (e) {
+    if (['1', '2', '3', '4'].indexOf(e.key) >= 0) setAmp(+e.key - 1);
+    else if (e.key === 'o' || e.key === 'O') setOver(!st.over);
+    else if (e.key === 'r' || e.key === 'R') restart();
+    else if (e.key === ' ') { e.preventDefault(); setPause(!st.paused); }
+    else if (e.key === 't' || e.key === 'T') document.documentElement.classList.toggle('light');
+  });
+  var m = /[?&]amp=(\d)/.exec(qs); if (m) setAmp(Math.max(0, Math.min(3, +m[1]) ));
+  window.sim = st; window.simSetT = function (t) { st.t = t; };
+  resize(); readout(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
